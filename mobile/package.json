@@ -1,0 +1,22 @@
+{
+  "name": "@plan-fit/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "React Native application (iOS + Android) for the interior design planner service",
+  "main": "index.js",
+  "scripts": {
+    "android": "react-native run-android",
+    "ios": "react-native run-ios",
+    "start": "react-native start",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "19.0.0",
+    "react-native": "0.77.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.2",
+    "typescript": "^5.7.2"
+  },
+  "engines": { "node": ">=20" }
+}

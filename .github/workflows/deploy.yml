@@ -1,0 +1,83 @@
+name: Deploy to Production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build and deploy
+    # The self-hosted runner is not registered yet (see docs/self-hosted-runner.md).
+    # Until then the job is skipped instead of queueing forever; enable it by
+    # setting the repository variable DEPLOY_ENABLED to `true`.
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: self-hosted
+    environment: production
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies (backend)
+        working-directory: backend
+        run: npm ci
+
+      - name: Run tests (backend)
+        working-directory: backend
+        run: npm test
+
+      - name: Build backend
+        working-directory: backend
+        run: npm run build
+
+      - name: Build frontend
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_SITE_URL: ${{ vars.SITE_URL || 'https://plan-fit.ru' }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Deploy backend
+        working-directory: backend
+        env:
+          NODE_ENV: production
+          DATABASE_URL: postgresql://planfit:${{ secrets.DB_PASSWORD }}@localhost:5432/planfit
+          REDIS_URL: redis://:${{ secrets.REDIS_PASSWORD }}@localhost:6379
+          LEMANA_CLIENT_ID: ${{ secrets.LEMANA_CLIENT_ID }}
+          LEMANA_CLIENT_SECRET: ${{ secrets.LEMANA_CLIENT_SECRET }}
+        run: pm2 restart plan-fit-backend --update-env || pm2 start dist/main.js --name plan-fit-backend
+
+      - name: Deploy frontend
+        working-directory: frontend
+        run: pm2 restart plan-fit-frontend --update-env || pm2 start npm --name plan-fit-frontend -- start
+
+      - name: Notify deployment status
+        if: always()
+        env:
+          TELEGRAM_BOT: ${{ secrets.TELEGRAM_BOT }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+        run: |
+          # Skip silently when the notification secrets are not configured yet.
+          if [ -z "$TELEGRAM_BOT" ] || [ -z "$CHAT_ID" ]; then
+            echo "Telegram secrets are not set, skipping notification"
+            exit 0
+          fi
+          if [ "${{ job.status }}" = "success" ]; then
+            TEXT="✅ Деплой ${{ github.sha }} успешно выполнен"
+          else
+            TEXT="❌ Деплой ${{ github.sha }} завершился с ошибкой"
+          fi
+          curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT}/sendMessage" \
+            -d chat_id="${CHAT_ID}" --data-urlencode "text=${TEXT}"
