@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+
+.env
+.env.local
+.env.*.local
+
+.DS_Store
+*.log
+ci-logs/
+.playwright-mcp/
+
+# React Native native projects (generated, see mobile/README.md)
+mobile/ios/
+mobile/android/
